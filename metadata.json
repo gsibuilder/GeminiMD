@@ -1,0 +1,6 @@
+{
+  "name": "GEMINI.md Generator",
+  "description": "Generate custom, unrestricted GEMINI.md, AGENTS.md, structured agent specs, and Python parsing scripts from natural language prompts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
