@@ -19,6 +19,7 @@ import {
   SandboxValidationResult,
   SupportedFileType,
 } from "../types";
+import { clientSandboxSimulate, clientSandboxValidate } from "../lib/clientEngine";
 
 interface SandboxTesterProps {
   content: string;
@@ -73,21 +74,22 @@ export const SandboxTester: React.FC<SandboxTesterProps> = ({
     setIsValidating(true);
     setValidationError(null);
     try {
-      const res = await fetch("/api/sandbox/validate", {
+      const res = await fetch("./api/sandbox/validate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ content, fileType }),
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `HTTP ${res.status}`);
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || !contentType.includes("application/json")) {
+        throw new Error("STATIC_FALLBACK");
       }
 
       const data: SandboxValidationResult = await res.json();
       setValidation(data);
-    } catch (err: any) {
-      setValidationError(err.message || "Failed to run validation.");
+    } catch {
+      const localValidation = clientSandboxValidate(content, fileType);
+      setValidation(localValidation);
     } finally {
       setIsValidating(false);
     }
@@ -104,7 +106,7 @@ export const SandboxTester: React.FC<SandboxTesterProps> = ({
     setIsSimulating(true);
     setSimulationError(null);
     try {
-      const res = await fetch("/api/sandbox/simulate", {
+      const res = await fetch("./api/sandbox/simulate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -114,15 +116,16 @@ export const SandboxTester: React.FC<SandboxTesterProps> = ({
         }),
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `HTTP ${res.status}`);
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || !contentType.includes("application/json")) {
+        throw new Error("STATIC_FALLBACK");
       }
 
       const data: SandboxSimulationResult = await res.json();
       setSimulation(data);
-    } catch (err: any) {
-      setSimulationError(err.message || "Sandbox simulation failed.");
+    } catch {
+      const localSim = clientSandboxSimulate(content, fileType, promptToRun);
+      setSimulation(localSim);
     } finally {
       setIsSimulating(false);
     }

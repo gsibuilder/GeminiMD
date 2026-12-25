@@ -5,6 +5,7 @@ import { MarkdownViewer } from "./components/MarkdownViewer";
 import { HistoryModal } from "./components/HistoryModal";
 import { SandboxTester } from "./components/SandboxTester";
 import { DEFAULT_GEMINI_MD } from "./data/defaultTemplate";
+import { clientGenerate, clientRefine } from "./lib/clientEngine";
 import { GenerationConfig, SavedInstructionFile, SupportedFileType } from "./types";
 import { CheckCircle2, AlertTriangle, Info } from "lucide-react";
 
@@ -98,8 +99,11 @@ export default function App() {
   }, [history]);
 
   useEffect(() => {
-    fetch("/api/health")
-      .then((res) => res.json())
+    fetch("./api/health")
+      .then((res) => {
+        if (!res.ok) throw new Error("Static host");
+        return res.json();
+      })
       .then((data) => {
         setHasKey(Boolean(data.hasGeminiKey));
       })
@@ -125,15 +129,15 @@ export default function App() {
 
     setIsGenerating(true);
     try {
-      const res = await fetch("/api/generate", {
+      const res = await fetch("./api/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(currentCfg),
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `HTTP ${res.status}`);
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || !contentType.includes("application/json")) {
+        throw new Error("STATIC_FALLBACK");
       }
 
       const data = await res.json();
@@ -148,9 +152,11 @@ export default function App() {
           "success"
         );
       }
-    } catch (err: any) {
-      console.error("Generation error:", err);
-      showToast(`Synthesis error: ${err.message}`, "error");
+    } catch {
+      const localResult = clientGenerate(currentCfg);
+      setMarkdown(localResult.markdown);
+      setModelSource(localResult.source);
+      showToast(`Synthesized ${currentCfg.fileType} via built-in workbench engine`, "success");
     } finally {
       setIsGenerating(false);
     }
@@ -161,7 +167,7 @@ export default function App() {
 
     setIsRefining(true);
     try {
-      const res = await fetch("/api/refine", {
+      const res = await fetch("./api/refine", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -170,9 +176,9 @@ export default function App() {
         }),
       });
 
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || "Refinement failed");
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok || !contentType.includes("application/json")) {
+        throw new Error("STATIC_FALLBACK");
       }
 
       const data = await res.json();
@@ -180,9 +186,11 @@ export default function App() {
         setMarkdown(data.markdown);
         showToast("Applied refinement patch to active buffer", "success");
       }
-    } catch (err: any) {
-      console.error("Refinement error:", err);
-      showToast(`Refinement error: ${err.message}`, "error");
+    } catch {
+      const patched = clientRefine(markdown, instruction);
+      setMarkdown(patched.markdown);
+      setModelSource(patched.source);
+      showToast("Applied refinement patch to active buffer", "success");
     } finally {
       setIsRefining(false);
     }
